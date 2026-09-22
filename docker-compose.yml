@@ -1,4 +1,5 @@
-version: '3'
+# Internal Tools KP — Lowcoder + PostgreSQL
+# Fixed compose: persistent volumes + DB healthcheck so the app waits for a ready database.
 services:
   db:
     image: postgres:15
@@ -8,14 +9,33 @@ services:
       POSTGRES_PASSWORD: password123
       POSTGRES_DB: lowcoder_db
     volumes:
-      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lowcoder -d lowcoder_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
   lowcoder:
     image: lowcoderorg/lowcoder-ce:latest
     container_name: lowcoder_app
     ports:
       - "3000:3000"
+    environment:
+      LOWCODER_PUID: "9001"
+      LOWCODER_PGID: "9001"
+      LOWCODER_MAX_QUERY_TIMEOUT: "120"
+    volumes:
+      - lowcoder-stacks:/lowcoder-stacks
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  lowcoder-stacks:
